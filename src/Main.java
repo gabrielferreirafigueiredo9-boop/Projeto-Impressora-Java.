@@ -13,41 +13,23 @@ public class Main {
                 "E1_Impressora01", ImpressoraDLL.class);
 
         int AbreConexaoImpressora(int tipo, String modelo, String conexao, int param);
-
         int FechaConexaoImpressora();
-
         int ImpressaoTexto(String dados, int posicao, int estilo, int tamanho);
-
         int Corte(int avanco);
-
         int ImpressaoQRCode(String dados, int tamanho, int nivelCorrecao);
-
         int ImpressaoCodigoBarras(int tipo, String dados, int altura, int largura, int HRI);
-
         int AvancaPapel(int linhas);
-
         int StatusImpressora(int param);
-
         int AbreGavetaElgin(int pino, int ti, int tf);
-
         int AbreGaveta(int pino, int ti, int tf);
-
         int SinalSonoro(int qtd, int tempoInicio, int tempoFim);
-
         int ModoPagina();
-
         int LimpaBufferModoPagina();
-
         int ImprimeModoPagina();
-
         int ModoPadrao();
-
         int PosicaoImpressaoHorizontal(int posicao);
-
         int PosicaoImpressaoVertical(int posicao);
-
         int ImprimeXMLSAT(String dados, int param);
-
         int ImprimeXMLCancelamentoSAT(String dados, String assQRCode, int param);
     }
 
@@ -74,7 +56,7 @@ public class Main {
         return scanner.nextLine();
     }
 
-    // Lê um número inteiro sem deixar o programa parar se forem digitadas letras
+    // Lê um número inteiro
     private static int lerInteiro(String mensagem) {
 
         while (true) {
@@ -97,9 +79,7 @@ public class Main {
                 int numero = 0;
 
                 for (int i = 0; i < texto.length(); i++) {
-
                     int digito = texto.charAt(i) - '0';
-
                     numero = numero * 10 + digito;
                 }
 
@@ -111,17 +91,35 @@ public class Main {
         }
     }
 
-    // Lê o arquivo e devolve seu conteúdo.
-    // Se o arquivo não existir, devolve null.
+    // Lê o arquivo XML automaticamente
     private static String lerArquivo(String nome) throws java.io.IOException {
 
         Path caminho = Paths.get("arquivos", nome);
 
+        // Se não encontrar na pasta arquivos, procura na pasta principal
         if (!Files.exists(caminho)) {
+            caminho = Paths.get(nome);
+        }
+
+        if (!Files.exists(caminho)) {
+            System.out.println("Arquivo não encontrado: " + nome);
+            System.out.println("Caminho procurado: " + caminho.toAbsolutePath());
             return null;
         }
 
-        return new String(Files.readAllBytes(caminho), "UTF-8");
+        String conteudo = new String(Files.readAllBytes(caminho), "UTF-8");
+
+        // Remove o BOM, caso exista no começo do arquivo
+        if (conteudo.length() > 0 && conteudo.charAt(0) == '\uFEFF') {
+            conteudo = conteudo.substring(1);
+        }
+
+        if (conteudo.trim().isEmpty()) {
+            System.out.println("O arquivo " + nome + " está vazio.");
+            return null;
+        }
+
+        return conteudo;
     }
 
     // Confere se a conexão está aberta
@@ -135,7 +133,7 @@ public class Main {
         return true;
     }
 
-    // Confere o retorno do comando de corte
+    // Corta o papel
     private static void cortarPapel() {
 
         int retorno = ImpressoraDLL.INSTANCE.Corte(5);
@@ -156,7 +154,6 @@ public class Main {
             String senha = capturarEntrada("Senha: ");
 
             if (usuario.equals(USUARIO) && senha.equals(SENHA)) {
-
                 System.out.println("Login realizado com sucesso!");
                 return true;
 
@@ -215,17 +212,14 @@ public class Main {
                     tipo, modelo, conexao, parametro);
 
             if (retorno == 0) {
-
                 conexaoAberta = true;
                 System.out.println("Conexão aberta com sucesso.");
 
             } else {
-
                 System.out.println("Erro ao abrir conexão. Código: " + retorno);
             }
 
         } else {
-
             System.out.println("Conexão já está aberta.");
         }
     }
@@ -241,12 +235,10 @@ public class Main {
         int retorno = ImpressoraDLL.INSTANCE.FechaConexaoImpressora();
 
         if (retorno == 0) {
-
             conexaoAberta = false;
             System.out.println("Conexão fechada com sucesso.");
 
         } else {
-
             System.out.println("Erro ao fechar conexão. Código: " + retorno);
         }
     }
@@ -280,7 +272,6 @@ public class Main {
         }
 
         String texto = capturarEntrada("Texto a imprimir: ");
-
         int copias = lerInteiro("Quantas cópias? ");
 
         while (copias < 1) {
@@ -314,12 +305,10 @@ public class Main {
         int retorno = ImpressoraDLL.INSTANCE.ImpressaoQRCode(dados, 6, 4);
 
         if (retorno == 0) {
-
             System.out.println("QR Code impresso!");
             cortarPapel();
 
         } else {
-
             System.out.println("Erro ao imprimir QR Code. Código: " + retorno);
         }
     }
@@ -337,11 +326,10 @@ public class Main {
                 8, "{A" + dados, 100, 2, 3);
 
         if (retorno == 0) {
-
             System.out.println("Código de barras impresso!");
+            cortarPapel();
 
         } else {
-
             System.out.println("Erro ao imprimir código de barras. Código: " + retorno);
         }
     }
@@ -353,23 +341,18 @@ public class Main {
             return;
         }
 
-        String nome = capturarEntrada("Nome do arquivo XML (ex.: XMLSAT.xml): ");
-
-        String xml = lerArquivo(nome);
+        String xml = lerArquivo("XMLSAT.xml");
 
         if (xml == null) {
-            System.out.println("Não foi possível encontrar o arquivo: " + nome);
             return;
         }
 
         int retorno = ImpressoraDLL.INSTANCE.ImprimeXMLSAT(xml, 0);
 
         if (retorno == 0) {
-
             System.out.println("XML SAT impresso com sucesso!");
 
         } else {
-
             System.out.println("Erro ao imprimir XML SAT. Código: " + retorno);
         }
     }
@@ -381,12 +364,9 @@ public class Main {
             return;
         }
 
-        String nome = capturarEntrada("Nome do arquivo XML (ex.: CANC_SAT.xml): ");
-
-        String xml = lerArquivo(nome);
+        String xml = lerArquivo("CANC_SAT.xml");
 
         if (xml == null) {
-            System.out.println("Não foi possível encontrar o arquivo: " + nome);
             return;
         }
 
@@ -394,11 +374,9 @@ public class Main {
                 xml, ASS_QRCODE, 0);
 
         if (retorno == 0) {
-
             System.out.println("Cancelamento SAT impresso com sucesso!");
 
         } else {
-
             System.out.println("Erro ao imprimir cancelamento SAT. Código: " + retorno);
         }
     }
@@ -410,14 +388,12 @@ public class Main {
             return;
         }
 
-        int retorno = ImpressoraDLL.INSTANCE.AbreGaveta(1, 5, 10);
+        int retorno = ImpressoraDLL.INSTANCE.AbreGaveta(1, 5, 155);
 
         if (retorno == 0) {
-
             System.out.println("Gaveta aberta com sucesso!");
 
         } else {
-
             System.out.println("Erro ao abrir gaveta. Código: " + retorno);
         }
     }
@@ -439,11 +415,9 @@ public class Main {
         int retorno = ImpressoraDLL.INSTANCE.SinalSonoro(quantidade, 50, 5);
 
         if (retorno == 0) {
-
             System.out.println("Sinal sonoro executado!");
 
         } else {
-
             System.out.println("Erro no sinal sonoro. Código: " + retorno);
         }
     }
@@ -465,11 +439,9 @@ public class Main {
         int retorno = ImpressoraDLL.INSTANCE.AvancaPapel(linhas);
 
         if (retorno == 0) {
-
             System.out.println("Papel avançado com sucesso!");
 
         } else {
-
             System.out.println("Erro ao avançar papel. Código: " + retorno);
         }
     }
@@ -477,8 +449,7 @@ public class Main {
     // PROGRAMA PRINCIPAL
     public static void main(String[] args) throws java.io.IOException {
 
-        // A DLL está na pasta main-impressora, ao lado da pasta untitled.
-        // O Working directory do IntelliJ deve ser a pasta untitled.
+        // Caminho da DLL
         System.setProperty(
                 "jna.library.path",
                 Paths.get("..", "main-impressora").toAbsolutePath().toString()
@@ -494,63 +465,48 @@ public class Main {
         while (opcao != 0) {
 
             exibirMenu();
-
             opcao = lerInteiro("\nDigite a opção desejada: ");
 
             if (opcao == 1) {
-
                 configurarConexao();
 
             } else if (opcao == 2) {
-
                 abrirConexao();
 
             } else if (opcao == 3) {
-
                 fecharConexao();
 
             } else if (opcao == 4) {
-
                 imprimirTexto();
 
             } else if (opcao == 5) {
-
                 imprimirQRCode();
 
             } else if (opcao == 6) {
-
                 imprimirCodigoBarras();
 
             } else if (opcao == 7) {
-
                 imprimirXMLSAT();
 
             } else if (opcao == 8) {
-
                 imprimirXMLCancelamentoSAT();
 
             } else if (opcao == 9) {
-
                 abrirGaveta();
 
             } else if (opcao == 10) {
-
                 sinalSonoro();
 
             } else if (opcao == 11) {
-
                 avancarPapel();
 
             } else if (opcao == 0) {
-
                 fecharConexao();
                 System.out.println("Programa encerrado.");
 
             } else {
-
                 System.out.println("Opção inválida.");
             }
         }
-
     }
 }
