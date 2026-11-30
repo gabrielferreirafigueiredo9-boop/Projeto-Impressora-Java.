@@ -1,4 +1,3 @@
-
 import com.sun.jna.Library;
 import com.sun.jna.Native;
 import java.util.Scanner;
@@ -6,11 +5,13 @@ import java.nio.file.*;
 
 public class Main {
 
-    // Interface que conecta o Java à DLL da impressora
+    // Interface que conecta o Java à DLL da impressora (NÃO MEXER)
     public interface ImpressoraDLL extends Library {
 
+        // A DLL fica na raiz do projeto, ao lado do Main.java
         ImpressoraDLL INSTANCE = (ImpressoraDLL) Native.load(
-                "E1_Impressora01", ImpressoraDLL.class);
+                Paths.get("E1_Impressora01.dll").toAbsolutePath().toString(),
+                ImpressoraDLL.class);
 
         int AbreConexaoImpressora(int tipo, String modelo, String conexao, int param);
         int FechaConexaoImpressora();
@@ -43,6 +44,7 @@ public class Main {
 
     // Variáveis da conexão
     private static boolean conexaoAberta = false;
+    private static boolean configurado = false; // true depois da opção 1
     private static int tipo;
     private static String modelo;
     private static String conexao;
@@ -56,7 +58,7 @@ public class Main {
         return scanner.nextLine();
     }
 
-    // Lê um número inteiro
+    // Lê um número inteiro (não quebra se digitarem letras)
     private static int lerInteiro(String mensagem) {
 
         while (true) {
@@ -91,35 +93,41 @@ public class Main {
         }
     }
 
-    // Lê o arquivo XML automaticamente
-    private static String lerArquivo(String nome) throws java.io.IOException {
+    // Lê o arquivo XML (procura em "arquivos" e depois na pasta principal)
+    // Devolve null se não achar ou se der erro (sem derrubar o programa)
+    private static String lerArquivo(String nome) {
 
-        Path caminho = Paths.get("arquivos", nome);
+        try {
+            Path caminho = Paths.get("arquivos", nome);
 
-        // Se não encontrar na pasta arquivos, procura na pasta principal
-        if (!Files.exists(caminho)) {
-            caminho = Paths.get(nome);
-        }
+            if (!Files.exists(caminho)) {
+                caminho = Paths.get(nome);
+            }
 
-        if (!Files.exists(caminho)) {
-            System.out.println("Arquivo não encontrado: " + nome);
-            System.out.println("Caminho procurado: " + caminho.toAbsolutePath());
+            if (!Files.exists(caminho)) {
+                System.out.println("Arquivo não encontrado: " + nome);
+                System.out.println("Caminho procurado: " + caminho.toAbsolutePath());
+                return null;
+            }
+
+            String conteudo = new String(Files.readAllBytes(caminho), "UTF-8");
+
+            // Remove o BOM, caso exista no começo do arquivo
+            if (conteudo.length() > 0 && conteudo.charAt(0) == '\uFEFF') {
+                conteudo = conteudo.substring(1);
+            }
+
+            if (conteudo.trim().isEmpty()) {
+                System.out.println("O arquivo " + nome + " está vazio.");
+                return null;
+            }
+
+            return conteudo;
+
+        } catch (java.io.IOException e) {
+            System.out.println("Não foi possível ler o arquivo: " + nome);
             return null;
         }
-
-        String conteudo = new String(Files.readAllBytes(caminho), "UTF-8");
-
-        // Remove o BOM, caso exista no começo do arquivo
-        if (conteudo.length() > 0 && conteudo.charAt(0) == '\uFEFF') {
-            conteudo = conteudo.substring(1);
-        }
-
-        if (conteudo.trim().isEmpty()) {
-            System.out.println("O arquivo " + nome + " está vazio.");
-            return null;
-        }
-
-        return conteudo;
     }
 
     // Confere se a conexão está aberta
@@ -182,11 +190,12 @@ public class Main {
             tipo = lerInteiro("Digite 1, 2, 3 ou 4: ");
         }
 
-        modelo = capturarEntrada("Modelo da impressora (i8 ou i9): ");
+        // trim + minúsculas: aceita "I9", " i9 " etc.
+        modelo = capturarEntrada("Modelo da impressora (i8 ou i9): ").trim().toLowerCase();
 
         while (!modelo.equals("i8") && !modelo.equals("i9")) {
             System.out.println("Modelo inválido. Digite i8 ou i9.");
-            modelo = capturarEntrada("Modelo da impressora: ");
+            modelo = capturarEntrada("Modelo da impressora: ").trim().toLowerCase();
         }
 
         if (tipo == 1) {
@@ -196,31 +205,37 @@ public class Main {
 
         } else {
 
-            conexao = capturarEntrada("Digite a porta ou endereço da conexão: ");
+            conexao = capturarEntrada("Digite a porta ou endereço da conexão: ").trim();
             parametro = lerInteiro("Digite o parâmetro da conexão: ");
         }
 
+        configurado = true;
         System.out.println("Configuração salva com sucesso.");
     }
 
     // ABRIR CONEXÃO
     public static void abrirConexao() {
 
-        if (!conexaoAberta) {
+        if (conexaoAberta) {
+            System.out.println("Conexão já está aberta.");
+            return;
+        }
 
-            int retorno = ImpressoraDLL.INSTANCE.AbreConexaoImpressora(
-                    tipo, modelo, conexao, parametro);
+        // Evita mandar modelo null para a DLL (poderia travar o programa)
+        if (!configurado) {
+            System.out.println("Configure a conexão antes (opção 1).");
+            return;
+        }
 
-            if (retorno == 0) {
-                conexaoAberta = true;
-                System.out.println("Conexão aberta com sucesso.");
+        int retorno = ImpressoraDLL.INSTANCE.AbreConexaoImpressora(
+                tipo, modelo, conexao, parametro);
 
-            } else {
-                System.out.println("Erro ao abrir conexão. Código: " + retorno);
-            }
+        if (retorno == 0) {
+            conexaoAberta = true;
+            System.out.println("Conexão aberta com sucesso.");
 
         } else {
-            System.out.println("Conexão já está aberta.");
+            System.out.println("Erro ao abrir conexão. Código: " + retorno);
         }
     }
 
@@ -281,6 +296,7 @@ public class Main {
 
         for (int i = 1; i <= copias; i++) {
 
+            // ImpressaoTexto devolve a quantidade de dados: só é erro se < 0
             int retorno = ImpressoraDLL.INSTANCE.ImpressaoTexto(texto, 1, 4, 0);
 
             if (retorno >= 0) {
@@ -302,6 +318,11 @@ public class Main {
 
         String dados = capturarEntrada("Conteúdo do QR Code: ");
 
+        if (dados.trim().isEmpty()) {
+            System.out.println("O conteúdo não pode ser vazio.");
+            return;
+        }
+
         int retorno = ImpressoraDLL.INSTANCE.ImpressaoQRCode(dados, 6, 4);
 
         if (retorno == 0) {
@@ -313,14 +334,18 @@ public class Main {
         }
     }
 
-    // IMPRIMIR CÓDIGO DE BARRAS
+    // IMPRIMIR CÓDIGO DE BARRAS (CODE 128 -> texto começa com {A)
     public static void imprimirCodigoBarras() {
 
         if (!conexaoOk()) {
             return;
         }
 
-        String dados = capturarEntrada("Digite os números do código de barras: ");
+        String dados = capturarEntrada("Digite os números do código de barras (Enter = 012345678912): ").trim();
+
+        if (dados.isEmpty()) {
+            dados = "012345678912";
+        }
 
         int retorno = ImpressoraDLL.INSTANCE.ImpressaoCodigoBarras(
                 8, "{A" + dados, 100, 2, 3);
@@ -334,14 +359,20 @@ public class Main {
         }
     }
 
-    // IMPRIMIR XML SAT
-    public static void imprimirXMLSAT() throws java.io.IOException {
+    // IMPRIMIR XML SAT (pergunta o nome do arquivo)
+    public static void imprimirXMLSAT() {
 
         if (!conexaoOk()) {
             return;
         }
 
-        String xml = lerArquivo("XMLSAT.xml");
+        String nome = capturarEntrada("Nome do arquivo XML (Enter = XMLSAT.xml): ").trim();
+
+        if (nome.isEmpty()) {
+            nome = "XMLSAT.xml";
+        }
+
+        String xml = lerArquivo(nome);
 
         if (xml == null) {
             return;
@@ -351,20 +382,27 @@ public class Main {
 
         if (retorno == 0) {
             System.out.println("XML SAT impresso com sucesso!");
+            cortarPapel();
 
         } else {
             System.out.println("Erro ao imprimir XML SAT. Código: " + retorno);
         }
     }
 
-    // IMPRIMIR XML DE CANCELAMENTO SAT
-    public static void imprimirXMLCancelamentoSAT() throws java.io.IOException {
+    // IMPRIMIR XML DE CANCELAMENTO SAT (pergunta o nome do arquivo)
+    public static void imprimirXMLCancelamentoSAT() {
 
         if (!conexaoOk()) {
             return;
         }
 
-        String xml = lerArquivo("CANC_SAT.xml");
+        String nome = capturarEntrada("Nome do arquivo XML (Enter = CANC_SAT.xml): ").trim();
+
+        if (nome.isEmpty()) {
+            nome = "CANC_SAT.xml";
+        }
+
+        String xml = lerArquivo(nome);
 
         if (xml == null) {
             return;
@@ -375,20 +413,21 @@ public class Main {
 
         if (retorno == 0) {
             System.out.println("Cancelamento SAT impresso com sucesso!");
+            cortarPapel();
 
         } else {
             System.out.println("Erro ao imprimir cancelamento SAT. Código: " + retorno);
         }
     }
 
-    // ABRIR GAVETA
+    // ABRIR GAVETA (valores do enunciado: pino 1, ti 5, tf 10)
     public static void abrirGaveta() {
 
         if (!conexaoOk()) {
             return;
         }
 
-        int retorno = ImpressoraDLL.INSTANCE.AbreGaveta(1, 5, 155);
+        int retorno = ImpressoraDLL.INSTANCE.AbreGaveta(1, 5, 10);
 
         if (retorno == 0) {
             System.out.println("Gaveta aberta com sucesso!");
@@ -447,13 +486,7 @@ public class Main {
     }
 
     // PROGRAMA PRINCIPAL
-    public static void main(String[] args) throws java.io.IOException {
-
-        // Caminho da DLL
-        System.setProperty(
-                "jna.library.path",
-                Paths.get("..", "main-impressora").toAbsolutePath().toString()
-        );
+    public static void main(String[] args) {
 
         if (!fazerLogin()) {
             scanner.close();
@@ -501,12 +534,17 @@ public class Main {
                 avancarPapel();
 
             } else if (opcao == 0) {
-                fecharConexao();
+                // Só fecha se estiver aberta (evita mensagem desnecessária)
+                if (conexaoAberta) {
+                    fecharConexao();
+                }
                 System.out.println("Programa encerrado.");
 
             } else {
                 System.out.println("Opção inválida.");
             }
         }
+
+     
     }
 }
